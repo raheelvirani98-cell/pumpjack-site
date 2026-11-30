@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pumpjack Media | The in-store visit</title>
+<meta name="description" content="A scroll-driven 3D walkthrough of the seven Pumpjack Media touchpoints inside a high-traffic venue.">
+<meta name="theme-color" content="#0B1B2B">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:ital,wght@0,800;1,800&display=swap" rel="stylesheet">
+
+<!--
+=====================================================================
+ PUMPJACK MEDIA — "THE IN-STORE VISIT" 3D SECTION
+ ---------------------------------------------------------------------
+ HOW TO ADD THIS TO YOUR EXISTING WEBSITE (4 copy/paste steps)
+   1. Load Three.js ONCE on the page (the <script src=...three.min.js> tag
+      at the bottom of this file). Nothing else is required: no GSAP.
+   2. Copy everything between  /* ===== SECTION CSS ===== */  and the end of
+      that <style> block into your site's CSS. Every rule is prefixed with
+      #pj-store so it cannot affect the rest of your page.
+   3. Copy the <section id="pj-store"> ... </section> block into your page
+      where you want the walkthrough.
+   4. Copy the <script> block (the one that starts with "(function(){") to
+      the end of your page, after the Three.js tag.
+ NOTES
+   - The section uses position:sticky. Make sure no parent element has
+     overflow:hidden / overflow:auto / a CSS transform, or it will not pin.
+   - Fonts: Montserrat (headlines) + Inter (body). Remove the Google Fonts
+     <link> above if your site already loads them.
+   - Colors live in the CSS variables on #pj-store. Scene speed, density
+     and tilt live in the CONFIG object at the top of the script.
+   - The "Plan a campaign" button at the end links to #contact.
+ All ads, phone numbers and the QR code in the scene are fictional samples.
+=====================================================================
+-->
+
+<style>
+/* Standalone-page basics (not needed when embedding in your site) */
+html{scroll-behavior:smooth}
+body{margin:0;background:#0B1B2B;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif}
+
+/* ===== SECTION CSS (everything below is scoped to #pj-store) ===== */
+#pj-store{
+  --navy:#0B1B2B; --char:#1F2327; --orange:#F26B1D; --orange-d:#a8450c; --white:#fff; --muted:#b9c5d1;
+  --line:rgba(255,255,255,.12);
+  --mx:0; --my:0;                         /* smoothed pointer, set by JS */
+  --tilt-x:5deg; --tilt-y:7deg;           /* TWEAK: HUD card tilt toward cursor */
+  position:relative; background:var(--navy); color:var(--white);
+  font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; font-size:17px; line-height:1.6;
+}
+#pj-store *{box-sizing:border-box}
+#pj-store :focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 6px rgba(242,107,29,.7);border-radius:8px}
+#pj-store .pjs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Intro heading */
+#pj-store .pjs-head{max-width:1100px;margin:0 auto;padding:clamp(70px,12vh,130px) clamp(20px,5vw,48px) clamp(30px,6vh,60px)}
+#pj-store .pjs-eyebrow{display:inline-block;font:600 12px/1 'Inter',sans-serif;letter-spacing:.24em;text-transform:uppercase;color:var(--orange);margin-bottom:18px}
+#pj-store h2{font-family:'Montserrat','Arial Black',sans-serif;font-weight:800;line-height:1.04;letter-spacing:-.02em;margin:0 0 18px;font-size:clamp(2.2rem,5.6vw,4.6rem);
+  text-shadow:0 1px 0 #0a1622,0 2px 0 #08121b,0 3px 0 #070f17,0 4px 0 #050c13,0 5px 0 #040a10,0 18px 30px rgba(0,0,0,.55)}
+#pj-store h2 em{font-style:italic;color:var(--orange);text-shadow:0 1px 0 #c4540f,0 2px 0 #b84d0d,0 3px 0 #a8450c,0 4px 0 #8d390a,0 5px 0 #6f2c07,0 0 38px rgba(242,107,29,.55),0 18px 30px rgba(0,0,0,.5)}
+#pj-store .pjs-lead{color:var(--muted);font-size:clamp(1.02rem,1.5vw,1.25rem);max-width:60ch;margin:0}
+
+/* Scroll track + pinned stage */
+#pj-store .pjs-track{position:relative}
+#pj-store .pjs-stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:#07121d;isolation:isolate}
+#pj-store .pjs-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#pj-store .pjs-vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 40%,rgba(3,8,13,.7) 100%),linear-gradient(180deg,rgba(11,27,43,.25),transparent 25%,transparent 70%,rgba(11,27,43,.55))}
+#pj-store .pjs-grain{position:absolute;inset:-50%;pointer-events:none;opacity:.07;mix-blend-mode:overlay;animation:pjsGrain 1.2s steps(6) infinite;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+@keyframes pjsGrain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+/* soft tilt-shift: edges of the frame go slightly out of focus */
+#pj-store .pjs-ts{position:absolute;left:0;right:0;height:18%;pointer-events:none;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+#pj-store .pjs-ts.t{top:0;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}
+#pj-store .pjs-ts.b{bottom:0;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000)}
+#pj-store.pjs-lite .pjs-ts,#pj-store.pjs-lite .pjs-grain{display:none}
+
+/* Pins that float on top of the 3D scene */
+#pj-store .pjs-pins{position:absolute;inset:0;pointer-events:none}
+#pj-store .pjs-pin{position:absolute;left:0;top:0;width:0;height:0;opacity:0}
+#pj-store .pjs-pin b{position:absolute;left:-19px;top:-19px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--orange);color:var(--navy);
+  font:800 16px 'Montserrat',sans-serif;border:2px solid #fff;box-shadow:0 0 0 6px rgba(242,107,29,.3),0 0 30px rgba(242,107,29,.95)}
+#pj-store .pjs-pin i{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;border:2px solid rgba(242,107,29,.85);animation:pjsRing 2.2s ease-out infinite}
+@keyframes pjsRing{0%{transform:scale(.45);opacity:1}100%{transform:scale(1.8);opacity:0}}
+
+/* HUD: info card */
+#pj-store .pjs-card{position:absolute;left:clamp(14px,4vw,56px);bottom:clamp(14px,6vh,64px);width:min(430px,calc(100% - 28px));
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.02)),rgba(11,27,43,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid var(--line);border-radius:22px;padding:24px 26px;box-shadow:0 30px 60px -20px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.12),0 0 40px rgba(242,107,29,.12);
+  transform:perspective(1100px) rotateX(calc(var(--my)*var(--tilt-x)*-1)) rotateY(calc(var(--mx)*var(--tilt-y)));transform-origin:20% 100%}
+#pj-store.pjs-lite .pjs-card{backdrop-filter:none;background:rgba(11,27,43,.92)}
+#pj-store .pjs-card .inner{animation:pjsPop .6s cubic-bezier(.2,.9,.3,1)}
+@keyframes pjsPop{from{opacity:0;transform:translateZ(-160px) rotateX(28deg) translateY(30px)}to{opacity:1;transform:none}}
+#pj-store .pjs-num{font:800 56px/1 'Montserrat',sans-serif;color:var(--orange);text-shadow:0 3px 0 var(--orange-d),0 0 30px rgba(242,107,29,.45)}
+#pj-store .pjs-card h3{font:800 clamp(1.3rem,2.4vw,1.7rem)/1.1 'Montserrat',sans-serif;margin:6px 0 8px}
+#pj-store .pjs-card p{margin:0 0 14px;color:#d3dde7;font-size:1rem}
+#pj-store .pjs-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+#pj-store .pjs-chips li{font-size:.8rem;font-weight:600;padding:6px 12px;border-radius:99px;border:1px solid rgba(242,107,29,.6);background:rgba(242,107,29,.12);color:#ffd9c0}
+
+/* HUD: progress rail */
+#pj-store .pjs-rail{position:absolute;right:clamp(12px,2.4vw,34px);top:50%;transform:translateY(-50%);list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#pj-store .pjs-rail button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(11,27,43,.7);color:#fff;font:800 15px 'Montserrat',sans-serif;cursor:pointer;
+  backdrop-filter:blur(8px);transition:background .25s,color .25s,transform .25s,box-shadow .25s}
+#pj-store .pjs-rail button:hover{transform:translateX(-4px) scale(1.06);border-color:var(--orange)}
+#pj-store .pjs-rail button[aria-current="step"]{background:var(--orange);color:var(--navy);box-shadow:0 0 0 5px rgba(242,107,29,.28),0 0 26px rgba(242,107,29,.8);transform:translateX(-6px) scale(1.12)}
+
+/* HUD: minimap + hint + skip */
+#pj-store .pjs-map{position:absolute;right:clamp(70px,6vw,96px);top:clamp(14px,4vh,40px);width:150px;padding:8px;border-radius:16px;border:1px solid var(--line);
+  background:rgba(11,27,43,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#pj-store .pjs-map canvas{display:block;width:100%;height:auto}
+#pj-store .pjs-map small{display:block;text-align:center;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+#pj-store .pjs-hint{position:absolute;left:50%;top:clamp(14px,4vh,40px);transform:translateX(-50%);font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:#c8d4e0;
+  background:rgba(11,27,43,.6);padding:8px 16px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;transition:opacity .5s}
+#pj-store .pjs-skip{position:absolute;left:clamp(14px,4vw,56px);top:clamp(14px,4vh,40px);font-size:13px;font-weight:600;color:#fff;text-decoration:none;padding:9px 16px;border-radius:99px;
+  background:rgba(11,27,43,.7);border:1px solid var(--line)}
+#pj-store .pjs-skip:hover{border-color:var(--orange);color:var(--orange)}
+
+/* Closing strip */
+#pj-store .pjs-end{max-width:1100px;margin:0 auto;padding:clamp(50px,9vh,100px) clamp(20px,5vw,48px) clamp(60px,10vh,120px);text-align:left}
+#pj-store .pjs-btn{display:inline-flex;align-items:center;padding:14px 26px;border-radius:999px;font:700 15px/1 'Inter',sans-serif;text-decoration:none;color:var(--navy);background:var(--orange);
+  box-shadow:0 6px 0 var(--orange-d),0 14px 34px rgba(242,107,29,.35);transition:transform .15s,box-shadow .15s,filter .2s}
+#pj-store .pjs-btn:hover{transform:translateY(-2px);filter:brightness(1.07)}
+#pj-store .pjs-btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--orange-d)}
+#pj-store .pjs-fine{font-size:.85rem;color:#93a4b5;margin:22px 0 0;max-width:70ch}
+
+/* Static list (shown if WebGL is unavailable) */
+#pj-store .pjs-list{list-style:none;margin:0 auto;padding:0 clamp(20px,5vw,48px) 40px;max-width:1100px;display:none;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+#pj-store .pjs-list li{border:1px solid var(--line);border-radius:18px;padding:22px;background:rgba(255,255,255,.04)}
+#pj-store .pjs-list b{font:800 34px 'Montserrat',sans-serif;color:var(--orange)}
+#pj-store .pjs-list h3{font:800 1.2rem 'Montserrat',sans-serif;margin:4px 0 6px}
+#pj-store .pjs-list p{margin:0;color:var(--muted);font-size:.95rem}
+#pj-store.pjs-nogl .pjs-stage{display:none}
+#pj-store.pjs-nogl .pjs-list{display:grid}
+#pj-store:not(.pjs-nogl) .pjs-list{display:none}
+
+/* Phones */
+@media(max-width:720px){
+  #pj-store .pjs-map{width:96px;right:66px;padding:5px}
+  #pj-store .pjs-map small{display:none}
+  #pj-store .pjs-hint{display:none}
+  #pj-store .pjs-card{padding:18px 20px;width:calc(100% - 84px)}
+  #pj-store .pjs-num{font-size:40px}
+  #pj-store .pjs-card p{font-size:.92rem;margin-bottom:10px}
+  #pj-store .pjs-rail{gap:7px}
+  #pj-store .pjs-rail button{width:38px;height:38px;font-size:13px}
+}
+/* Reduced motion: no pinned scroll, no animation */
+#pj-store.pjs-rm .pjs-grain,#pj-store.pjs-rm .pjs-pin i,#pj-store.pjs-rm .pjs-card .inner{animation:none}
+#pj-store.pjs-rm .pjs-card{transform:none}
+#pj-store.pjs-rm .pjs-stage{position:relative;height:min(86vh,780px)}
+@media(prefers-reduced-motion:reduce){#pj-store .pjs-grain,#pj-store .pjs-pin i,#pj-store .pjs-card .inner{animation:none}}
+</style>
+</head>
+<body>
+
+<!-- ============ SECTION MARKUP: copy from here ============ -->
+<section id="pj-store" aria-labelledby="pjs-h">
+  <div class="pjs-head">
+    <span class="pjs-eyebrow">The in-store visit</span>
+    <h2 id="pjs-h">Walk the stop. <em>Seven</em> chances to be seen.</h2>
+    <p class="pjs-lead">Follow a driver from the parking lot to the exit. Scroll to walk through the store, or tap a number to jump to a touchpoint.</p>
+  </div>
+
+  <div class="pjs-track" id="pjs-track">
+    <div class="pjs-stage" id="pjs-stage">
+      <canvas class="pjs-canvas" id="pjs-canvas" aria-hidden="true"></canvas>
+      <div class="pjs-vig" aria-hidden="true"></div>
+      <div class="pjs-grain" aria-hidden="true"></div>
+      <div class="pjs-ts t" aria-hidden="true"></div>
+      <div class="pjs-ts b" aria-hidden="true"></div>
+      <div class="pjs-pins" id="pjs-pins" aria-hidden="true"></div>
+
+      <a class="pjs-skip" href="#pjs-end">Skip walkthrough</a>
+      <div class="pjs-hint" id="pjs-hint" aria-hidden="true">Scroll to walk the store</div>
+
+      <div class="pjs-map" aria-hidden="true"><canvas id="pjs-map" width="300" height="420"></canvas><small>Visitor path</small></div>
+
+      <div class="pjs-card" id="pjs-card" aria-live="polite">
+        <div class="inner" id="pjs-inner">
+          <div class="pjs-num" id="pjs-num">1</div>
+          <h3 id="pjs-title">Lot and exterior</h3>
+          <p id="pjs-desc"></p>
+          <ul class="pjs-chips" id="pjs-chips"></ul>
+        </div>
+      </div>
+
+      <ol class="pjs-rail" id="pjs-rail" aria-label="Touchpoints"></ol>
+    </div>
+  </div>
+
+  <ol class="pjs-list" id="pjs-list"></ol>
+
+  <div class="pjs-end" id="pjs-end">
+    <a class="pjs-btn" href="#contact">Plan a campaign</a>
+    <p class="pjs-fine">Illustrative store. The ads, phone number and QR code shown are fictional samples, not real advertisers.</p>
+  </div>
+</section>
+<!-- ============ SECTION MARKUP: copy to here ============ -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+(function(){
+'use strict';
+var root = document.getElementById('pj-store');
+if (!root) return;
+var $  = function(s, r){ return (r||root).querySelector(s); };
+var $$ = function(s, r){ return Array.prototype.slice.call((r||root).querySelectorAll(s)); };
+
+/* =========================================================
+   CONFIG: tweak the feel here
+   ========================================================= */
+var CONFIG = {
+  scrollVHPerUnit: 38,     // how much page scroll each "unit" of the walk takes (higher = slower walk)
+  follow: .085,            // camera smoothing (0.03 floaty ... 0.2 snappy)
+  parallax: 1,             // mouse/gyro camera sway (0 = off)
+  tiltStrength: 1,         // HUD card tilt toward the cursor (0 = off)
+  fov: 58, fovPortrait: 76,
+  dust: { high: 160, low: 50 },
+  pixelRatioMax: 1.6,
+  doorSwing: 1.75          // radians the entry doors swing open
+};
+
+var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+var coarse = matchMedia('(pointer: coarse)').matches;
+var lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+if (reduce) root.classList.add('pjs-rm');
+if (lowEnd) root.classList.add('pjs-lite');
+
+/* =========================================================
+   CONTENT: the seven touchpoints (copy as specified)
+   ========================================================= */
+var STOPS = [
+  { t:'Lot and exterior', d:'You pull in. Wall banners, window graphics and signage are the first thing in view.', tags:['Wall banners','Window graphics','Signage'] },
+  { t:'Entry doors',      d:'At the door, clings and push-pull decals meet every hand that reaches for the handle.', tags:['Door clings','Push-pull decals'] },
+  { t:'Video screens',    d:'Inside, video screens run short spots, scheduled by time of day.', tags:['15s and 30s spots','Daypart scheduling'] },
+  { t:'Aisles and floor', d:'Down the aisle, floor graphics and shelf and end-cap panels line the path.', tags:['Floor graphics','Shelf and end-cap panels'] },
+  { t:'Restrooms',        d:'In the restroom, mirror decals, stall-door panels and small screens hold a quiet moment.', tags:['Mirror decals','Stall-door panels','Small screens'] },
+  { t:'Checkout',         d:'At the counter, mats and countertop screens meet the wait in line.', tags:['Counter mats','Countertop screens'] },
+  { t:'Exit',             d:'On the way out, inside-door graphics and a QR call-to-action close the visit.', tags:['Inside-door graphics','QR call-to-action'] }
+];
+
+/* Build rail, list (fallback) */
+var rail = $('#pjs-rail'), list = $('#pjs-list'), pinsBox = $('#pjs-pins');
+STOPS.forEach(function(s, i){
+  var li = document.createElement('li'), b = document.createElement('button');
+  b.type = 'button'; b.textContent = i + 1; b.setAttribute('aria-label', 'Touchpoint ' + (i+1) + ': ' + s.t);
+  b.addEventListener('click', function(){ goTo(i); });
+  li.appendChild(b); rail.appendChild(li);
+  var li2 = document.createElement('li'); li2.innerHTML = '<b>' + (i+1) + '</b><h3>' + s.t + '</h3><p>' + s.d + ' (' + s.tags.join(', ') + ')</p>'; list.appendChild(li2);
+  var pin = document.createElement('div'); pin.className = 'pjs-pin'; pin.innerHTML = '<i></i><b>' + (i+1) + '</b>'; pinsBox.appendChild(pin);
+});
+var railBtns = $$('#pjs-rail button'), pins = $$('.pjs-pin');
+
+/* =========================================================
+   CAMERA PATH: waypoints (position + look-at), stops at indexes
+   ========================================================= */
+var KEYS = [
+  { p:[-5.5,1.7,17],     l:[0.5,2.0,0] },        // 0  stop 1: lot & exterior
+  { p:[-4.2,1.7,11],    l:[-3,1.7,0] },         // 1
+  { p:[-3,1.7,7.2],      l:[-3,1.5,0] },        // 2  stop 2: entry doors
+  { p:[-3,1.6,0.8],      l:[-3,1.6,-4] },        // 3  through the door
+  { p:[-2.2,1.7,-3.7],   l:[-9,2.8,-6.7] },      // 4  stop 3: video screens
+  { p:[-3,1.65,-5.5],    l:[-3,1.2,-12] },       // 5
+  { p:[-3,1.65,-7.3],    l:[-3,0.8,-15.5] },     // 6  stop 4: aisle + floor
+  { p:[-3,1.65,-14.5],   l:[-2,1.4,-19] },       // 7
+  { p:[-0.5,1.65,-18.8], l:[5,1.5,-21.5] },      // 8
+  { p:[3.2,1.65,-21.4],  l:[7,1.5,-22] },        // 9
+  { p:[6.2,1.65,-21.4],  l:[9,1.55,-23.2] },     // 10 stop 5: restroom
+  { p:[3.2,1.65,-20.5],  l:[1.2,1.5,-14] },      // 11
+  { p:[1.2,1.65,-14],    l:[1.2,1.3,-7] },       // 12
+  { p:[1.5,1.65,-8.5],   l:[2.6,1.2,-6.3] },     // 13
+  { p:[2.6,1.6,-3.4],    l:[2.6,1.05,-6.4] },    // 14 stop 6: checkout
+  { p:[4.8,1.65,-2.6],   l:[6.5,1.6,0] },        // 15
+  { p:[6.5,1.6,-2.8],    l:[6.5,1.55,0] }        // 16 stop 7: exit
+];
+var STOP_IDX = [0,2,4,6,10,14,16];
+var DWELL = 1.0, RUNW = .9;
+
+var segs = [], cursor = 0;
+STOP_IDX.forEach(function(k, i){
+  segs.push({ type:'dwell', a:cursor, b:cursor+DWELL, k:k });
+  cursor += DWELL;
+  if (i < STOP_IDX.length - 1){
+    var k2 = STOP_IDX[i+1], len = (k2 - k) * RUNW;
+    segs.push({ type:'run', a:cursor, b:cursor+len, k:k, k2:k2 });
+    cursor += len;
+  }
+});
+var TOTAL = cursor;
+var CENTERS = segs.filter(function(s){ return s.type === 'dwell'; }).map(function(s){ return (s.a + s.b) / 2; });
+function smooth(u){ return u*u*(3 - 2*u); }
+function sToT(s){
+  s = Math.max(0, Math.min(TOTAL, s));
+  for (var i = 0; i < segs.length; i++){
+    var g = segs[i];
+    if (s <= g.b || i === segs.length - 1){
+      if (g.type === 'dwell') return g.k;
+      return g.k + (g.k2 - g.k) * smooth((s - g.a) / (g.b - g.a));
+    }
+  }
+  return 0;
+}
+
+/* =========================================================
+   Pointer / gyro
+   ========================================================= */
+var ptr = { x:0, y:0, tx:0, ty:0 }, gyro = false;
+if (!coarse){
+  addEventListener('pointermove', function(e){ ptr.tx = (e.clientX / innerWidth - .5) * 2; ptr.ty = (e.clientY / innerHeight - .5) * 2; }, { passive:true });
+} else if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission !== 'function'){
+  addEventListener('deviceorientation', function(e){
+    if (e.gamma == null) return;
+    ptr.tx = Math.max(-1, Math.min(1, e.gamma / 30)); ptr.ty = Math.max(-1, Math.min(1, ((e.beta||45) - 45) / 30)); gyro = true;
+  }, { passive:true });
+}
+
+/* =========================================================
+   WebGL
+   ========================================================= */
+var hasGL = false, renderer;
+try{
+  if (!window.THREE) throw new Error('no three');
+  renderer = new THREE.WebGLRenderer({ canvas: $('#pjs-canvas'), antialias: !lowEnd, powerPreference: 'high-performance' });
+  hasGL = true;
+}catch(e){ hasGL = false; }
+if (!hasGL){
+  root.classList.add('pjs-nogl');
+  return;
+}
+
+renderer.setPixelRatio(Math.min(devicePixelRatio, lowEnd ? 1 : CONFIG.pixelRatioMax));
+renderer.outputEncoding = THREE.sRGBEncoding;
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07121d);
+scene.fog = new THREE.FogExp2(0x07121d, .016);
+var camera = new THREE.PerspectiveCamera(CONFIG.fov, 1.6, .1, 200);
+var stage = $('#pjs-stage'), track = $('#pjs-track');
+
+/* ---------- helpers ---------- */
+function M(c, o){ return new THREE.MeshStandardMaterial(Object.assign({ color:c, roughness:.8, metalness:.05 }, o || {})); }
+function B(c, o){ return new THREE.MeshBasicMaterial(Object.assign({ color:c }, o || {})); }
+function box(w,h,d,mat,x,y,z,par){ var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat); m.position.set(x,y,z); (par||scene).add(m); return m; }
+function pl(w,h,mat,x,y,z,ry,rx,par){ var m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), mat); m.position.set(x,y,z); if (ry) m.rotation.y = ry; if (rx) m.rotation.x = rx; (par||scene).add(m); return m; }
+function mk(w,h,fn){
+  var c = document.createElement('canvas'); c.width = w; c.height = h; var g = c.getContext('2d'); fn(g,w,h);
+  var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.userData = { g:g, c:c }; return t;
+}
+function tm(t, o){ return new THREE.MeshBasicMaterial(Object.assign({ map:t, transparent:true }, o || {})); }
+function rr(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+var HF = "800 {s}px Montserrat,'Arial Black',Arial,sans-serif", BF = "600 {s}px Inter,Arial,sans-serif";
+function fnt(f, px, it){ return (it ? 'italic ' : '') + f.replace('{s}', Math.round(px)); }
+function fit(g, f, text, px, maxW, it){ while (px > 8){ g.font = fnt(f, px, it); if (g.measureText(text).width <= maxW) break; px -= 3; } return px; }
+function glowTex(rgb){
+  return mk(64,64,function(g){ var r = g.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,'rgba('+rgb+',1)'); r.addColorStop(.3,'rgba('+rgb+',.4)'); r.addColorStop(1,'rgba('+rgb+',0)'); g.fillStyle = r; g.fillRect(0,0,64,64); });
+}
+function halo(tex,x,y,z,s,op){ var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:op == null ? .8 : op })); sp.position.set(x,y,z); sp.scale.setScalar(s); scene.add(sp); return sp; }
+var glowO = glowTex('242,107,29'), glowW = glowTex('255,236,214'), glowB = glowTex('150,200,255');
+
+/* ---------- sample ads (all fictional) ---------- */
+var SAMPLES = [
+  { cat:'Personal injury law', a:'Hurt in a', b:'Wreck?', sub:'The insurance company is not your friend.', cta:'Free consultation', foot:'(713) 555-0100 · Se habla español', pi:true },
+  { cat:'Auto and repair', a:'Your shop', b:'here', sub:'Brakes · Oil · Tires', cta:'Sample ad', foot:'Your phone here' },
+  { cat:'Insurance', a:'Your brand', b:'here', sub:'Your message, on the route', cta:'Sample ad', foot:'Your web address here' },
+  { cat:'Restaurants', a:'Your menu', b:'here', sub:'Fresh from the stop', cta:'Sample ad', foot:'Your address here' },
+  { cat:'Home services', a:'Your crew', b:'here', sub:'Your message here', cta:'Sample ad', foot:'Your phone here' },
+  { cat:'Healthcare', a:'Your clinic', b:'here', sub:'Your message here', cta:'Sample ad', foot:'Your web address here' }
+];
+function drawAd(g,w,h,s){
+  var gr = g.createLinearGradient(0,0,w,h); gr.addColorStop(0,'#0d2238'); gr.addColorStop(.6,'#0B1B2B'); gr.addColorStop(1,'#2b1206'); g.fillStyle = gr; g.fillRect(0,0,w,h);
+  var rg = g.createRadialGradient(w*.9,h*.05,0,w*.9,h*.05,Math.max(w,h)*.7); rg.addColorStop(0,'rgba(242,107,29,.5)'); rg.addColorStop(1,'rgba(242,107,29,0)'); g.fillStyle = rg; g.fillRect(0,0,w,h);
+  var bar = Math.max(6, h*.03); g.fillStyle = '#F26B1D'; g.fillRect(0,0,w,bar); g.fillRect(0,h-bar,w,bar);
+  var wide = w/h > 2.4, tall = h/w > 1.25, a = s.a + ' ', tw;
+  g.textBaseline = 'alphabetic';
+  if (wide){
+    var px = fit(g, HF, s.a + ' ' + s.b, h*.5, w*.58); g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = fnt(HF,px); g.fillText(a, w*.04, h*.6);
+    tw = g.measureText(a).width; g.fillStyle = '#F26B1D'; g.font = fnt(HF,px,true); g.fillText(s.b, w*.04 + tw, h*.6);
+    g.textAlign = 'right'; g.fillStyle = '#fff'; px = fit(g, HF, s.cta, h*.24, w*.3); g.font = fnt(HF,px); g.fillText(s.cta, w*.97, h*.46);
+    g.fillStyle = '#c9d6e3'; px = fit(g, BF, s.foot, h*.14, w*.32); g.font = fnt(BF,px); g.fillText(s.foot, w*.97, h*.7);
+  } else {
+    g.textAlign = 'center'; var m = tall ? w : h;
+    g.fillStyle = '#F26B1D'; var cp = fit(g, BF, s.cat.toUpperCase(), m*.07, w*.86); g.font = fnt(BF,cp); g.fillText(s.cat.toUpperCase(), w/2, h*.17);
+    var px1 = fit(g, HF, s.a, tall ? w*.2 : h*.2, w*.86); g.fillStyle = '#fff'; g.font = fnt(HF,px1); g.fillText(s.a, w/2, h*(tall ? .32 : .38));
+    var px2 = fit(g, HF, s.b, tall ? w*.24 : h*.24, w*.86, true); g.fillStyle = '#F26B1D'; g.font = fnt(HF,px2,true); g.fillText(s.b, w/2, h*(tall ? .32 : .38) + px2*1.02);
+    g.fillStyle = '#e4ecf4'; var sp = fit(g, BF, s.sub, m*.065, w*.88); g.font = fnt(BF,sp); g.fillText(s.sub, w/2, h*(tall ? .56 : .66));
+    var cw = w*.7, ch = Math.max(26, m*.12), cy = h*(tall ? .66 : .74);
+    g.fillStyle = '#F26B1D'; rr(g, w/2 - cw/2, cy, cw, ch, ch/2); g.fill();
+    g.fillStyle = '#0B1B2B'; var cpx = fit(g, HF, s.cta, ch*.5, cw*.9); g.font = fnt(HF,cpx); g.fillText(s.cta, w/2, cy + ch*.66);
+    g.fillStyle = '#c9d6e3'; var fp = fit(g, BF, s.foot, m*.05, w*.9); g.font = fnt(BF,fp); g.fillText(s.foot, w/2, cy + ch + m*.09);
+  }
+  g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.55)'; g.font = fnt(BF, Math.max(9, h*.045)); g.fillText('SAMPLE', w - 8, h - bar - 6);
+}
+function adTex(i,w,h,rounded){
+  return mk(w,h,function(g){
+    if (rounded){ rr(g,0,0,w,h,Math.min(w,h)*.06); g.clip(); }
+    drawAd(g,w,h,SAMPLES[i % SAMPLES.length]);
+  });
+}
+
+/* =========================================================
+   WORLD
+   ========================================================= */
+var dyn = { videos:[] };                              // animated textures
+var tileTex = mk(256,256,function(g){ g.fillStyle = '#d3d9de'; g.fillRect(0,0,256,256); g.strokeStyle = '#aab3ba'; g.lineWidth = 3; g.strokeRect(0,0,256,256); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1; g.strokeRect(4,4,248,248); });
+tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping; tileTex.repeat.set(9,13);
+
+var wallMat = M(0xeef1f4,{ roughness:.9 }), trim = M(0x1b2229), alum = M(0x8d98a3,{ metalness:.6, roughness:.35 }), orange = B(0xF26B1D);
+
+/* Lighting */
+scene.add(new THREE.HemisphereLight(0xb5cde6, 0x2a2f36, .62));
+var lampList = [[0,3.5,-3],[-4,3.5,-10],[2,3.5,-10],[-3,3.5,-17],[2,3.5,-17],[7,3.2,-22],[3,3.5,-4],[-3,3.5,2]];
+lampList.forEach(function(p){ var l = new THREE.PointLight(0xfff0dc, .75, 17, 1.5); l.position.set(p[0],p[1],p[2]); scene.add(l); });
+var lotL = new THREE.PointLight(0xffb27a, 1.1, 40, 1.4); lotL.position.set(9,5,11); scene.add(lotL);
+var lotL2 = new THREE.PointLight(0x9cc3ff, .7, 40, 1.4); lotL2.position.set(-8,6,13); scene.add(lotL2);
+
+/* Interior shell */
+pl(18,26,M(0xffffff,{ map:tileTex, roughness:.32, metalness:.08 }),0,0,-13,0,-Math.PI/2);
+pl(18,26,M(0xe2e7eb,{ side:THREE.DoubleSide }),0,4.2,-13,0,Math.PI/2);
+box(.3,4.2,26.6,wallMat,-9.15,2.1,-13); box(.3,4.2,26.6,wallMat,9.15,2.1,-13); box(18.6,4.2,.3,wallMat,0,2.1,-26.15);
+box(18.8,.3,27,M(0x2a3138),0,4.35,-13);                                  // roof slab
+for (var cz = -2; cz > -26; cz -= 4){ for (var cx = -6; cx <= 6; cx += 6){ box(2.4,.06,.5,B(0xffffff),cx,4.14,cz); } }   // ceiling light panels
+
+/* Front wall + frames */
+box(18.6,.9,.3,wallMat,0,.45,0); box(18.6,1.2,.3,wallMat,0,3.6,0); box(18.9,.14,.45,orange,0,4.28,.04);
+var DOORS = [-3, 6.5];
+DOORS.forEach(function(cx){
+  box(2.1,.9,.3,wallMat,cx,2.55,0); box(.12,2.1,.36,alum,cx-1.0,1.05,0); box(.12,2.1,.36,alum,cx+1.0,1.05,0); box(2.1,.06,.36,alum,cx,2.1,0);
+});
+[[-9,-4.05],[-1.95,5.45],[7.55,9]].forEach(function(r){
+  var w = r[1]-r[0]; pl(w,2.1,B(0x9fd0ff,{ transparent:true, opacity:.1, depthWrite:false }),(r[0]+r[1])/2,1.95,.02);
+  box(w,.06,.3,alum,(r[0]+r[1])/2,.93,0); box(w,.06,.3,alum,(r[0]+r[1])/2,3.0,0);
+});
+box(.12,2.2,.3,alum,-4.05,1.95,0); box(.12,2.2,.3,alum,-1.95,1.95,0); box(.12,2.2,.3,alum,5.45,1.95,0); box(.12,2.2,.3,alum,7.55,1.95,0);
+
+/* 1) EXTERIOR: banners, window graphics */
+pl(4.6,1.0,tm(adTex(0,1024,224)),-6.2,3.6,.2);
+pl(4.6,1.0,tm(adTex(1,1024,224)),1.75,3.6,.2);
+pl(3.0,1.0,tm(adTex(2,768,256)),7.9,3.6,.2);
+pl(4.2,1.75,tm(adTex(3,768,320,true),{ opacity:.95 }),-6.55,1.95,.05);
+pl(4.6,1.75,tm(adTex(4,768,288,true),{ opacity:.95 }),1.75,1.95,.05);
+pl(1.2,1.75,tm(adTex(5,320,480,true),{ opacity:.95 }),8.3,1.95,.05);
+
+/* 2) ENTRY / EXIT DOORS (swing leaves, clings, push-pull decals) */
+var doorLeaves = {};
+function buildDoor(cx, name, withDecals){
+  var leaves = [];
+  [-1,1].forEach(function(side){
+    var g = new THREE.Group(); g.position.set(cx + side*.95, 0, .03); scene.add(g);
+    var off = -side*.475;                                             // leaf center relative to hinge
+    pl(.9,2.04,B(0xaedcff,{ transparent:true, opacity:.14, depthWrite:false }),off,1.05,0,0,0,g);
+    box(.06,2.08,.07,alum,off+side*.455,1.05,0,g); box(.06,2.08,.07,alum,off-side*.455,1.05,0,g); box(.9,.06,.07,alum,off,2.07,0,g); box(.9,.1,.07,alum,off,.05,0,g);
+    box(.04,.7,.05,alum,off-side*.39,1.0,.07,g);                      // handle
+    if (withDecals){
+      pl(.74,1.3,tm(adTex(side<0?0:3,360,640,true),{ opacity:.96 }),off,1.35,.045,0,0,g);       // door cling
+      var plate = mk(256,110,function(c,w,h){ c.fillStyle = '#F26B1D'; rr(c,0,0,w,h,16); c.fill(); c.fillStyle = '#0B1B2B'; c.textAlign = 'center'; c.font = fnt(HF,46); c.fillText(side<0?'PUSH':'PULL',w/2,56); c.font = fnt(BF,26); c.fillText('YOUR AD HERE',w/2,92); });
+      pl(.36,.155,tm(plate),off-side*.28,.98,.05,0,0,g);                                      // push-pull decal
+    }
+    leaves.push({ g:g, side:side });
+  });
+  doorLeaves[name] = leaves;
+}
+buildDoor(-3,'entry',true); buildDoor(6.5,'exit',false);
+function doorOpen(t){                                              // 0..1 for the entry doors
+  var up = (t - 2.3) / .6, down = (4.2 - t) / .5; return Math.max(0, Math.min(1, Math.min(up, down)));
+}
+
+/* 7) EXIT inside-door graphic + QR (placeholder pattern) */
+var qrTex = mk(1024,720,function(g,w,h){
+  g.fillStyle = 'rgba(11,27,43,.94)'; rr(g,0,0,w,h,36); g.fill(); g.strokeStyle = '#F26B1D'; g.lineWidth = 8; rr(g,6,6,w-12,h-12,32); g.stroke();
+  var S = 21, cell = 22, ox = 60, oy = 120, seed = 7; function rnd(){ seed = (seed * 9301 + 49297) % 233280; return seed/233280; }
+  g.fillStyle = '#fff'; rr(g,ox-20,oy-20,S*cell+40,S*cell+40,18); g.fill(); g.fillStyle = '#0B1B2B';
+  for (var y = 0; y < S; y++) for (var x = 0; x < S; x++){
+    var inF = (x<8&&y<8)||(x>12&&y<8)||(x<8&&y>12); if (inF) continue; if (rnd() > .52) g.fillRect(ox+x*cell, oy+y*cell, cell-1, cell-1);
+  }
+  [[0,0],[S-7,0],[0,S-7]].forEach(function(p){ var fx = ox+p[0]*cell, fy = oy+p[1]*cell; g.fillRect(fx,fy,7*cell,7*cell); g.fillStyle = '#fff'; g.fillRect(fx+cell,fy+cell,5*cell,5*cell); g.fillStyle = '#0B1B2B'; g.fillRect(fx+2*cell,fy+2*cell,3*cell,3*cell); });
+  g.textAlign = 'left'; g.fillStyle = '#F26B1D'; g.font = fnt(BF,30); g.fillText('SCAN TO CALL', 600, 150);
+  g.fillStyle = '#fff'; g.font = fnt(HF,74); g.fillText('Thanks for', 600, 270); g.fillText('stopping by.', 600, 350);
+  g.fillStyle = '#c9d6e3'; g.font = fnt(BF,30); g.fillText('Free consultation', 600, 430); g.fillText('Se habla español', 600, 475);
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.font = fnt(BF,24); g.fillText('SAMPLE · fictional ad and code', 600, 640);
+});
+var exitDecal = pl(1.7,1.2,tm(qrTex),6.5,1.28,-.06,Math.PI);
+var exitSign = mk(256,96,function(g,w,h){ g.fillStyle = '#1f9d55'; rr(g,0,0,w,h,12); g.fill(); g.fillStyle = '#fff'; g.font = fnt(HF,64); g.textAlign = 'center'; g.fillText('EXIT',w/2,70); });
+pl(.8,.3,B(0xffffff,{ map:exitSign }),6.5,2.35,-.08,Math.PI);
+
+/* Interior: coolers + video screens (left wall) */
+var coolTex = mk(512,512,function(g,w,h){
+  g.fillStyle = '#e9f6ff'; g.fillRect(0,0,w,h);
+  var cols = ['#d94f3a','#2d6cdf','#f2b632','#35a86b','#8a5fd1','#F26B1D','#e8edf2'];
+  for (var d = 0; d < 2; d++){ var x0 = d*256;
+    g.fillStyle = '#17222d'; g.fillRect(x0,0,6,h); g.fillRect(x0+250,0,6,h);
+    for (var r = 0; r < 5; r++){ for (var k = 0; k < 9; k++){ g.fillStyle = cols[(k*3+r*5+d)%cols.length]; g.fillRect(x0+14+k*26, 40+r*94, 20, 64); } g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0,104+r*94,256,4); }
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(x0+30,0); g.lineTo(x0+110,0); g.lineTo(x0+30,h); g.lineTo(x0-50,h); g.fill();
+  }
+});
+coolTex.wrapS = THREE.RepeatWrapping; coolTex.repeat.set(8.5,1);
+pl(17,2.2,B(0xffffff,{ map:coolTex }),-8.97,1.1,-11.5,Math.PI/2);
+box(.5,.12,17,M(0x1b2229),-8.78,2.26,-11.5); box(.5,.12,17,M(0x1b2229),-8.78,.06,-11.5);
+halo(glowB,-8,1.2,-6,9,.25); halo(glowB,-8,1.2,-14,9,.25);
+
+function drawVideo(g,w,h,time,off){
+  var slideLen = 4, n = SAMPLES.length, idx = (Math.floor(time/slideLen) + off) % n, long30 = ((Math.floor(time/slideLen) + off) % 2) === 1;
+  drawAd(g,w,h,SAMPLES[idx]);
+  var prog = (time % slideLen) / slideLen;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0,h-34,w,34); g.fillStyle = '#F26B1D'; g.fillRect(0,h-34,w*prog,6);
+  g.fillStyle = '#fff'; g.font = fnt(HF,18); g.textAlign = 'left'; g.fillText(long30 ? '30s SPOT' : '15s SPOT', 14, h-10);
+  var dp = ['MORNING','MIDDAY','4-7 PM','NIGHT'], cur = Math.floor(time/slideLen) % 4; g.textAlign = 'right';
+  for (var i = 3; i >= 0; i--){ g.fillStyle = i === cur ? '#F26B1D' : 'rgba(255,255,255,.55)'; g.font = fnt(BF,15); g.fillText(dp[i], w - 14 - (3-i)*88, h-10); }
+}
+[ -5.2, -8.4 ].forEach(function(z, i){
+  var t = mk(768,432,function(g,w,h){ drawVideo(g,w,h,0,i*2); }); dyn.videos.push({ tex:t, off:i*2 });
+  box(.1,1.62,2.82,M(0x0a0d10),-8.9,3.05,z); pl(2.6,1.46,B(0xffffff,{ map:t }),-8.83,3.05,z,Math.PI/2);
+});
+halo(glowW,-8.2,3.05,-6.8,9,.18);
+
+/* 4) AISLES: shelf rows, products, end caps, floor graphic */
+var palette = ['#d94f3a','#2d6cdf','#f2b632','#35a86b','#e8edf2','#8a5fd1','#F26B1D','#34404c'], prodPos = [], frameMat = M(0x2c343c), shelfMat = M(0xc9d0d6);
+function shelfRow(x,z0,z1){
+  var len = Math.abs(z1 - z0), zc = (z0 + z1)/2;
+  box(.84,.1,len,frameMat,x,.05,zc); box(.05,1.95,len,frameMat,x,.98,zc); box(.86,.14,len,orange,x,2.02,zc);
+  for (var l = 0; l < 5; l++){
+    var y = .28 + l*.38; box(.8,.035,len,shelfMat,x,y,zc);
+    [-1,1].forEach(function(s){ for (var k = 0; k < len/.22 - 1; k++){ prodPos.push([ x + s*.3, y + .14, z0 - .18 - k*.22 ]); } });
+  }
+  [-1,1].forEach(function(s){                                    // shelf-edge panels facing the aisle
+    for (var k = 0; k < 3; k++){ pl(.7,.2,tm(adTex(k+s+2,512,146)),x + s*.425,.95 + (k%2)*.38,z0 - 1.6 - k*2.4,s > 0 ? Math.PI/2 : -Math.PI/2); }
+  });
+  pl(.8,1.5,tm(adTex(2,320,600)),x,1.18,z0 + .03);                // end-cap panel (faces the entrance)
+}
+shelfRow(-5.2,-9,-17); shelfRow(-.8,-9,-17); shelfRow(3.2,-9,-17);
+var prodMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(.17,.24,.12), M(0xffffff,{ roughness:.6 }), prodPos.length), dm = new THREE.Matrix4(), cc = new THREE.Color();
+prodPos.forEach(function(p,i){ dm.makeScale(.8 + Math.random()*.4, .7 + Math.random()*.5, 1); dm.setPosition(p[0],p[1],p[2]); prodMesh.setMatrixAt(i,dm); prodMesh.setColorAt(i, cc.set(palette[(Math.random()*palette.length)|0])); });
+scene.add(prodMesh);
+var floorTex = mk(512,512,function(g,w,h){
+  var r = g.createRadialGradient(256,256,20,256,256,250); r.addColorStop(0,'rgba(242,107,29,.35)'); r.addColorStop(1,'rgba(242,107,29,0)'); g.fillStyle = r; g.fillRect(0,0,w,h);
+  g.strokeStyle = '#F26B1D'; g.lineWidth = 14; g.beginPath(); g.arc(256,256,200,0,7); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(256,80); g.lineTo(330,200); g.lineTo(285,200); g.lineTo(285,330); g.lineTo(227,330); g.lineTo(227,200); g.lineTo(182,200); g.fill();
+  g.textAlign = 'center'; g.font = fnt(HF,44); g.fillText('YOUR AD HERE',256,395); g.font = fnt(BF,24); g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('SAMPLE',256,435);
+});
+pl(2.9,2.9,tm(floorTex),-3,.012,-11.6,0,-Math.PI/2); pl(2.9,2.9,tm(floorTex),-3,.012,-15,0,-Math.PI/2);
+
+/* 5) RESTROOM */
+box(.15,4.2,1.9,wallMat,5,2.1,-19.95); box(.15,4.2,3.9,wallMat,5,2.1,-24.05); box(.15,2.0,1.2,wallMat,5,3.2,-21.5); box(4,4.2,.15,wallMat,7,2.1,-19);
+var rrSign = mk(512,160,function(g,w,h){ g.fillStyle = '#0B1B2B'; rr(g,0,0,w,h,18); g.fill(); g.strokeStyle = '#F26B1D'; g.lineWidth = 6; rr(g,4,4,w-8,h-8,16); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = fnt(HF,64); g.fillText('RESTROOMS',w/2,100); });
+pl(1.5,.47,tm(rrSign),4.9,2.5,-21.5,-Math.PI/2);
+box(4,.04,6.4,M(0x9aa5ae),7,.02,-22.2);
+var mirrorTex = mk(512,380,function(g,w,h){
+  var r = g.createLinearGradient(0,0,w,h); r.addColorStop(0,'#cfe6f7'); r.addColorStop(.5,'#8fb4cf'); r.addColorStop(1,'#d7ecfa'); g.fillStyle = r; g.fillRect(0,0,w,h);
+  g.fillStyle = 'rgba(255,255,255,.28)'; g.beginPath(); g.moveTo(80,0); g.lineTo(190,0); g.lineTo(60,h); g.lineTo(-50,h); g.fill();
+  var dec = document.createElement('canvas'); dec.width = 220; dec.height = 150; drawAd(dec.getContext('2d'),220,150,SAMPLES[1]); g.globalAlpha = .93; g.drawImage(dec,w-240,h-170); g.globalAlpha = 1;
+});
+box(.06,1.12,1.6,M(0x222a31),8.96,1.85,-22); pl(1.5,1.02,B(0xffffff,{ map:mirrorTex }),8.92,1.85,-22,-Math.PI/2);
+box(.5,.85,1.1,M(0xf3f5f7,{ roughness:.35 }),8.65,.43,-22); box(.55,.06,1.15,M(0xffffff,{ roughness:.2 }),8.65,.88,-22);
+var miniScr = mk(384,224,function(g,w,h){ drawAd(g,w,h,SAMPLES[0]); });
+box(.06,.4,.7,M(0x0a0d10),8.96,1.55,-23.5); pl(.64,.36,B(0xffffff,{ map:miniScr }),8.92,1.55,-23.5,-Math.PI/2);
+[6.3,7.8].forEach(function(x,i){ box(1.1,2.0,.05,M(0x6f7d8a),x,1.05,-24.9); box(.05,2.0,1.3,M(0x6f7d8a),x+.62,1.05,-24.3); pl(.8,1.0,tm(adTex(i+1,380,480,true)),x,1.25,-24.86); });
+halo(glowW,7,3.6,-22,8,.16);
+
+/* 6) CHECKOUT */
+box(4.2,1.1,1.0,M(0x242c34),2.6,.55,-6.6); box(4.3,.08,1.1,M(0xe9edf1,{ roughness:.3 }),2.6,1.14,-6.6); box(4.22,.12,.02,orange,2.6,.35,-6.09);
+var matTex = mk(512,256,function(g,w,h){ rr(g,0,0,w,h,26); g.clip(); drawAd(g,w,h,SAMPLES[2]); });
+pl(1.3,.65,tm(matTex),1.75,1.19,-6.38,0,-Math.PI/2);
+var tabTex = mk(384,256,function(g,w,h){ drawAd(g,w,h,SAMPLES[3]); });
+[3.1,4.0].forEach(function(x){ var tb = box(.5,.04,.34,M(0x0a0d10),x,1.2,-6.45); var scr = pl(.46,.3,B(0xffffff,{ map:tabTex }),x,1.45,-6.5); scr.rotation.x = -.25; box(.05,.25,.05,M(0x0a0d10),x,1.33,-6.55); });
+box(.3,.5,.3,M(0xd94f3a),.6,1.43,-6.7); box(.3,.5,.3,M(0x2d6cdf),.95,1.43,-6.7);
+var ckSign = mk(512,128,function(g,w,h){ g.fillStyle = '#0B1B2B'; rr(g,0,0,w,h,14); g.fill(); g.strokeStyle = '#F26B1D'; g.lineWidth = 6; rr(g,4,4,w-8,h-8,12); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = fnt(HF,58); g.fillText('CHECKOUT',w/2,88); });
+pl(1.8,.45,tm(ckSign),2.6,3.2,-5.2); box(.03,1,.03,alum,1.8,3.7,-5.2); box(.03,1,.03,alum,3.4,3.7,-5.2);
+
+/* ---------- EXTERIOR LOT ---------- */
+var asphalt = M(0x10151a,{ roughness:.9 });
+pl(140,120,asphalt,0,-.01,50,0,-Math.PI/2); box(18.6,.15,2.4,M(0x59626b),0,.07,1.35);
+for (var sx = -12; sx <= 12; sx += 3.2){ pl(.12,5,B(0xcfd6dd),sx,.01,8,0,-Math.PI/2); }
+// canopy + pumps (right)
+var can = new THREE.Group(); can.position.set(13,0,14); scene.add(can);
+box(9,.5,6.5,M(0xe9edf2),0,5,0,can); box(9.1,.2,6.6,orange,0,4.7,0,can); box(8.4,.04,5.8,B(0xfff1d6),0,4.66,0,can);
+[[-4,-2.6],[4,-2.6],[-4,2.6],[4,2.6]].forEach(function(p){ box(.4,4.7,.4,M(0xcfd6de),p[0],2.35,p[1],can); });
+[-2,2].forEach(function(x){ box(.9,.2,3,M(0x30363c),x,.1,0,can); box(.8,1.9,.6,M(0xf2f4f7,{ roughness:.35 }),x,1.15,0,can); box(.82,.12,.62,orange,x,2.05,0,can); pl(.5,.38,B(0xffffff,{ map:adTex(1,256,192) }),x,1.55,-.31,Math.PI,0,can); });
+halo(glowW,13,4.5,14,18,.55); halo(glowO,13,4.8,11,14,.35);
+// pylon sign (left)
+var pylon = new THREE.Group(); pylon.position.set(-13,0,12); pylon.rotation.y = .5; scene.add(pylon);
+box(.5,6,.5,M(0x2b323a),0,3,0,pylon); box(3.8,3.2,.35,M(0x0a0d10),0,7.2,0,pylon);
+pl(3.5,2.9,B(0xffffff,{ map:adTex(0,512,448) }),0,7.2,.19,0,0,pylon); pl(3.5,2.9,B(0xffffff,{ map:adTex(4,512,448) }),0,7.2,-.19,Math.PI,0,pylon);
+halo(glowW,-13,7.2,12.5,14,.45);
+// parked cars
+function car(x,z,ry,col){
+  var g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; scene.add(g);
+  box(1.9,.75,4.4,M(col,{ roughness:.4, metalness:.5 }),0,.6,0,g); box(1.6,.6,2.3,M(0x0d1218,{ roughness:.2 }),0,1.2,-.2,g);
+  box(.5,.14,.05,B(0xff3b2f),-.6,.7,-2.21,g); box(.5,.14,.05,B(0xff3b2f),.6,.7,-2.21,g); box(.5,.14,.05,B(0xfff1d0),-.6,.7,2.21,g); box(.5,.14,.05,B(0xfff1d0),.6,.7,2.21,g);
+  [[-.95,-1.4],[.95,-1.4],[-.95,1.4],[.95,1.4]].forEach(function(w){ box(.2,.6,.6,M(0x050607),w[0],.3,w[1],g); });
+}
+car(1.6,7,Math.PI,0x3a4a5c); car(4.8,7.4,Math.PI,0x7a1f1a); car(-8.2,7,Math.PI,0x2c3238); car(8.2,6.8,Math.PI,0xcfd3d8); car(-1.2,19,0,0x1d3b5f);
+[[-9,14],[1,3.5],[7,16]].forEach(function(p){ box(.18,6.2,.18,M(0x2b323a),p[0],3.1,p[1]); halo(glowW,p[0],6.3,p[1],6,.7); });
+
+/* Dust motes in the light */
+var nD = lowEnd ? CONFIG.dust.low : CONFIG.dust.high, dpos = new Float32Array(nD*3);
+for (var i = 0; i < nD; i++){ dpos[i*3] = (Math.random()-.5)*17; dpos[i*3+1] = Math.random()*3.8; dpos[i*3+2] = -Math.random()*25; }
+var dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dpos,3));
+var dust = new THREE.Points(dg, new THREE.PointsMaterial({ size:.1, map:glowW, color:0xffe2c2, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:.7 })); scene.add(dust);
+
+/* =========================================================
+   Camera curves, pins, minimap
+   ========================================================= */
+var posCurve = new THREE.CatmullRomCurve3(KEYS.map(function(k){ return new THREE.Vector3(k.p[0],k.p[1],k.p[2]); }), false, 'catmullrom', .5);
+var lookCurve = new THREE.CatmullRomCurve3(KEYS.map(function(k){ return new THREE.Vector3(k.l[0],k.l[1],k.l[2]); }), false, 'catmullrom', .5);
+var PIN_TARGETS = [ [-6.55,2.2,.1], [-3.5,1.5,.1], [-8.85,3.05,-5.2], [-3,.05,-11.6], [8.9,1.85,-22], [1.75,1.2,-6.4], [6.3,1.3,-.05] ].map(function(a){ return new THREE.Vector3(a[0],a[1],a[2]); });
+
+var mapEl = $('#pjs-map'), mg = mapEl.getContext('2d'), MW = mapEl.width, MH = mapEl.height;
+function mxp(x){ return (x + 9.6) / 19.2 * MW; } function myp(z){ return (z + 26.6) / 33.6 * MH; }
+var mapBase = document.createElement('canvas'); mapBase.width = MW; mapBase.height = MH;
+(function(){
+  var g = mapBase.getContext('2d');
+  g.fillStyle = '#0f2133'; g.fillRect(0,0,MW,MH); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 3; g.strokeRect(mxp(-9),myp(-26),mxp(9)-mxp(-9),myp(0)-myp(-26));
+  g.fillStyle = 'rgba(255,255,255,.18)'; [-5.2,-.8,3.2].forEach(function(x){ g.fillRect(mxp(x-.4),myp(-17),mxp(x+.4)-mxp(x-.4),myp(-9)-myp(-17)); });
+  g.fillStyle = 'rgba(242,107,29,.55)'; g.fillRect(mxp(.5),myp(-7.1),mxp(4.7)-mxp(.5),myp(-6.1)-myp(-7.1));
+  g.fillStyle = 'rgba(120,180,255,.35)'; g.fillRect(mxp(-9),myp(-20),mxp(-8.4)-mxp(-9),myp(-3)-myp(-20));
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.strokeRect(mxp(5),myp(-25),mxp(9)-mxp(5),myp(-19)-myp(-25));
+  g.fillStyle = '#F26B1D'; [-3,6.5].forEach(function(x){ g.fillRect(mxp(x-1),myp(0)-3,mxp(x+1)-mxp(x-1),6); });
+  g.strokeStyle = '#F26B1D'; g.lineWidth = 3; g.setLineDash([8,6]); g.beginPath();
+  posCurve.getPoints(160).forEach(function(p,i){ if (i === 0) g.moveTo(mxp(p.x),myp(p.z)); else g.lineTo(mxp(p.x),myp(p.z)); }); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '800 22px Montserrat, Arial, sans-serif';
+  STOP_IDX.forEach(function(k,i){ var p = KEYS[k].p, x = mxp(p[0]), y = myp(p[2]); g.fillStyle = '#F26B1D'; g.beginPath(); g.arc(x,y,15,0,7); g.fill(); g.fillStyle = '#0B1B2B'; g.fillText(i+1,x,y+8); });
+})();
+var _P = new THREE.Vector3(), _L = new THREE.Vector3(), _v = new THREE.Vector3();
+function drawMap(P,L){
+  mg.clearRect(0,0,MW,MH); mg.drawImage(mapBase,0,0);
+  var x = mxp(P.x), y = myp(P.z), ang = Math.atan2(L.z - P.z, L.x - P.x);
+  mg.fillStyle = 'rgba(255,255,255,.28)'; mg.beginPath(); mg.moveTo(x,y); mg.arc(x,y,70,ang-.55,ang+.55); mg.closePath(); mg.fill();
+  mg.fillStyle = '#fff'; mg.strokeStyle = '#F26B1D'; mg.lineWidth = 4; mg.beginPath(); mg.arc(x,y,9,0,7); mg.fill(); mg.stroke();
+}
+
+/* =========================================================
+   State, scroll mapping, resize
+   ========================================================= */
+var sTarget = 0, sCur = 0, activeStop = -1, started = performance.now(), visible = true, W = 1, H = 1;
+function trackProgress(){
+  var r = track.getBoundingClientRect(), span = r.height - stage.clientHeight;
+  return span > 0 ? Math.max(0, Math.min(1, -r.top / span)) : 0;
+}
+function sizeTrack(){
+  if (reduce){ track.style.height = 'auto'; return; }
+  track.style.height = Math.round(TOTAL * innerHeight * CONFIG.scrollVHPerUnit / 100 + innerHeight) + 'px';
+}
+function resize(){
+  W = stage.clientWidth; H = stage.clientHeight; renderer.setSize(W,H,false); camera.aspect = W/H; camera.fov = camera.aspect < .85 ? CONFIG.fovPortrait : CONFIG.fov; camera.updateProjectionMatrix(); sizeTrack();
+}
+addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(function(){ W = stage.clientWidth; H = stage.clientHeight; renderer.setSize(W,H,false); camera.aspect = W/H; camera.updateProjectionMatrix(); }).observe(stage);
+if (window.IntersectionObserver) new IntersectionObserver(function(e){ visible = e[0].isIntersecting; }, { rootMargin:'80px' }).observe(stage);
+
+function goTo(i){
+  if (reduce){ sTarget = sCur = CENTERS[i]; return; }
+  var r = track.getBoundingClientRect(), span = r.height - stage.clientHeight, top = r.top + scrollY;
+  var y = top + span * (CENTERS[i] / TOTAL);
+  window.scrollTo({ top:y, behavior:'smooth' });
+}
+window.PumpjackStore = { goTo:goTo };
+
+function setActive(i){
+  if (i === activeStop) return; activeStop = i;
+  var s = STOPS[i];
+  $('#pjs-num').textContent = i + 1; $('#pjs-title').textContent = s.t; $('#pjs-desc').textContent = s.d;
+  $('#pjs-chips').innerHTML = s.tags.map(function(t){ return '<li>' + t + '</li>'; }).join('');
+  railBtns.forEach(function(b,k){ if (k === i) b.setAttribute('aria-current','step'); else b.removeAttribute('aria-current'); });
+  var inner = $('#pjs-inner'); inner.style.animation = 'none'; void inner.offsetWidth; inner.style.animation = '';
+}
+
+/* =========================================================
+   Frame loop
+   ========================================================= */
+var lastX = 99, lastY = 99, lastVid = -1;
+function frame(now){
+  requestAnimationFrame(frame);
+  if (!visible || document.hidden) return;
+  var time = (now - started) / 1000;
+  if (coarse && !gyro){ ptr.tx = Math.sin(time*.35) * .5; ptr.ty = Math.cos(time*.27) * .3; }
+  ptr.x += (ptr.tx - ptr.x) * .06; ptr.y += (ptr.ty - ptr.y) * .06;
+  if (!reduce){
+    var vx = +(ptr.x * CONFIG.tiltStrength).toFixed(3), vy = +(ptr.y * CONFIG.tiltStrength).toFixed(3);
+    if (Math.abs(vx - lastX) > .002 || Math.abs(vy - lastY) > .002){ root.style.setProperty('--mx', vx); root.style.setProperty('--my', vy); lastX = vx; lastY = vy; }
+    sTarget = trackProgress() * TOTAL; sCur += (sTarget - sCur) * CONFIG.follow;
+  }
+  var t = sToT(sCur), u = Math.max(0, Math.min(1, t / (KEYS.length - 1)));
+  posCurve.getPoint(u,_P); lookCurve.getPoint(u,_L);
+  var k = CONFIG.parallax * (reduce ? 0 : 1);
+  camera.position.set(_P.x + ptr.x*.12*k, _P.y - ptr.y*.06*k, _P.z);
+  camera.lookAt(_L.x + ptr.x*.5*k, _L.y - ptr.y*.25*k, _L.z);
+
+  // doors swing as you walk in
+  var open = doorOpen(t) * CONFIG.doorSwing;
+  doorLeaves.entry.forEach(function(l){ l.g.rotation.y = -l.side * open; });
+
+  // video screens: redraw ~8 fps while near them
+  if (t > 2.5 && t < 6.5){
+    var step = Math.floor(time * 8);
+    if (step !== lastVid){ lastVid = step; dyn.videos.forEach(function(v){ drawVideo(v.tex.userData.g, 768, 432, time, v.off); v.tex.needsUpdate = true; }); }
+  }
+  if (!reduce){ var dp = dust.geometry.attributes.position.array; for (var i = 0; i < nD; i++){ dp[i*3+1] += .004 + (i%5)*.0008; if (dp[i*3+1] > 3.9) dp[i*3+1] = 0; } dust.geometry.attributes.position.needsUpdate = true; }
+
+  // active stop, card + pins
+  var best = 0, bd = 1e9;
+  CENTERS.forEach(function(c,i){ var d = Math.abs(sCur - c); if (d < bd){ bd = d; best = i; } });
+  setActive(best);
+  camera.updateMatrixWorld();
+  pins.forEach(function(pin,i){
+    var d = Math.abs(sCur - CENTERS[i]), vis = 1 - Math.max(0, Math.min(1, (d - (DWELL/2 + .1)) / .7)); vis = vis*vis*(3-2*vis);
+    _v.copy(PIN_TARGETS[i]).project(camera);
+    var on = vis > .02 && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+    pin.style.opacity = on ? vis : 0;
+    if (on) pin.style.transform = 'translate3d(' + ((_v.x*.5+.5)*W).toFixed(1) + 'px,' + ((-_v.y*.5+.5)*H).toFixed(1) + 'px,0)';
+  });
+  $('#pjs-hint').style.opacity = sCur < .25 ? 1 : 0;
+  drawMap(_P,_L);
+  renderer.render(scene,camera);
+}
+
+/* Boot */
+resize();
+var introT = 0;
+if (reduce) { sTarget = sCur = CENTERS[0]; }
+requestAnimationFrame(frame);
+/* Adaptive quality: if the first seconds run slowly, drop effects once */
+(function(){
+  var n = 0, sum = 0, last = performance.now(), done = false;
+  function probe(now){ if (done) return; var dt = now - last; last = now; if (now - started > 2500){ n++; sum += dt; }
+    if (n > 90){ done = true; if (sum / n > 34){ root.classList.add('pjs-lite'); renderer.setPixelRatio(1); resize(); } return; }
+    requestAnimationFrame(probe); }
+  requestAnimationFrame(probe);
+})();
+})();
+</script>
+</body>
+</html>
